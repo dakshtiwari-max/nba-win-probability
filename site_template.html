@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NBA live win probability</title>
+<meta name="claude:search" content="An interactive NBA live win probability model trained on about 3 million plays. A calculator turns score margin, time left, possession and pre-game team strength into a home win chance, and a game explorer charts win probability through real buzzer-beater games. Calibration and Brier score charts show how well the logistic regression model performs, like a sports analytics dashboard.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111317);--ink:light-dark(#16181d,#eceef2);--mute:light-dark(#5d6270,#9ba1ad);--line:light-dark(#e3e5ea,#2a2e36);--card:light-dark(#f6f6f4,#1a1d23);--orange:#e2581b;--band:light-dark(#e2581b,#b9430f);--teal:light-dark(#0d7680,#35b5bf);--grey:light-dark(#a3a8b3,#6b717d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Inter,sans-serif;line-height:1.05;margin:0;font-weight:800}
+a{color:var(--teal)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 20px}
+.small{font-size:13px;color:var(--mute)}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--band);color:#fff;padding:30px 0 26px}
+header h1{font-size:clamp(36px,6vw,56px);max-width:16ch}
+header p{margin:10px 0 0;max-width:62ch;opacity:.95}
+.stats{display:flex;flex-wrap:wrap;gap:12px 34px;margin-top:22px}
+.stats b{display:block;font:800 34px/1 "Barlow Condensed",sans-serif}
+.stats span{font-size:14px;opacity:.9}
+.links{margin-top:18px;display:flex;gap:16px;flex-wrap:wrap}
+.links a{color:#fff;font-weight:600}
+</style>
+<header>
+  <div class="wrap">
+    <h1>Who's going to win? An NBA live win probability model</h1>
+    <p>A logistic regression trained on three NBA seasons and tested on two it never saw. Give it the score, the clock, who has the ball and how good the teams are, and it gives the home team's chance of winning.</p>
+    <div class="stats" id="stats"></div>
+    <div class="links"><a href="https://github.com/dakshtiwari-max/nba-win-probability">Code and README on GitHub ↗</a><span>Built by Daksh Tiwari, IIT Delhi</span></div>
+  </div>
+</header>
+
+<style>
+.calc{padding:34px 0 10px}
+.calc h2,.sec h2{font-size:clamp(30px,4vw,40px);margin-bottom:6px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:28px;margin-top:18px;align-items:start}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.ctl{display:grid;gap:18px}
+.ctl label{display:grid;gap:6px;font-weight:600;font-size:15px}
+.ctl label span{font-weight:500;color:var(--mute);font-size:14px}
+.row{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.row output{font:700 22px/1 "Barlow Condensed",sans-serif;color:var(--ink)}
+input[type=range]{width:100%;accent-color:var(--orange);min-height:32px}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{flex:1;min-height:44px;border:0;background:var(--bg);cursor:pointer;font-weight:600;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.out{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px}
+.big{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.big b{font:800 clamp(64px,9vw,96px)/.9 "Barlow Condensed",sans-serif;color:var(--orange)}
+.split{display:flex;height:16px;border-radius:99px;overflow:hidden;margin:14px 0 6px;background:var(--grey)}
+.split i{display:block;background:var(--orange);transition:width .2s}
+.terms{margin:14px 0 0;padding:0;list-style:none;font-size:14px;display:grid;gap:4px}
+.terms li{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding-top:4px}
+.terms code{font-size:13px}
+#holdChart{width:100%;height:170px;display:block;margin-top:10px}
+</style>
+<section class="calc">
+  <div class="wrap">
+    <h2>Try it: win probability calculator</h2>
+    <p class="small">Uses the real weights learned by the model. Change anything and the number updates.</p>
+    <div class="grid">
+      <div class="ctl">
+        <label for="q"><div class="row">Quarter <output id="qOut"></output></div>
+          <input type="range" id="q" min="1" max="5" step="1" value="4"></label>
+        <label for="clock"><div class="row">Time left in the quarter <output id="clockOut"></output></div>
+          <input type="range" id="clock" min="0" max="720" step="5" value="180"></label>
+        <label for="lead"><div class="row">Home team lead <output id="leadOut"></output></div>
+          <input type="range" id="lead" min="-25" max="25" step="1" value="4"></label>
+        <div><div style="font-weight:600;font-size:15px;margin-bottom:6px">Who has the ball?</div>
+          <div class="seg" id="poss"><button data-v="1" aria-pressed="true">Home</button><button data-v="0" aria-pressed="false">Neither</button><button data-v="-1" aria-pressed="false">Away</button></div></div>
+        <label for="pre"><div class="row">Home win chance before tip-off <output id="preOut"></output></div>
+          <span>Stands in for the Elo team-strength rating: 50% = equal teams, about 60% = average home team.</span>
+          <input type="range" id="pre" min="10" max="90" step="1" value="60"></label>
+      </div>
+      <div class="out" aria-live="polite">
+        <div class="big"><b id="wp">--</b><span>chance the <strong>home team</strong> wins</span></div>
+        <div class="split"><i id="splitBar"></i></div>
+        <div class="row small"><span>Home</span><span id="awayPct"></span></div>
+        <ul class="terms" id="terms"></ul>
+        <svg id="holdChart" role="img" aria-label="Home win chance over the rest of the game if the score stays the same"></svg>
+        <p class="small" style="margin:4px 0 0">Line: home win chance for the rest of the game if the lead stays exactly the same.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+.sec{padding:40px 0 10px}
+.gpick{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:16px 0 8px}
+.gpick select{min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 12px;max-width:100%}
+.score{font:800 28px/1.1 "Barlow Condensed",sans-serif}
+#gameChart{width:100%;height:360px;display:block;background:var(--card);border:1px solid var(--line);border-radius:14px}
+.tip{font-size:14px;min-height:22px;margin-top:8px;color:var(--mute)}
+</style>
+<section class="sec">
+  <div class="wrap">
+    <h2>Game explorer: real games from the test seasons</h2>
+    <p class="small">Every play of 10 close games from 2023-25, scored by the model. The dot marks the single play that moved the number most.</p>
+    <div class="gpick"><select id="game" aria-label="Choose a game"></select><span class="score" id="score"></span></div>
+    <svg id="gameChart" role="img" aria-label="Win probability through the selected game"></svg>
+    <div class="tip" id="tip">Move over the chart to see the win chance at any minute.</div>
+  </div>
+</section>
+
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;margin-top:18px}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.panel h3{font-size:24px;margin-bottom:4px}
+#calChart{width:100%;height:320px;display:block}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;margin-top:6px}
+.legend i{display:inline-block;width:14px;height:4px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.qrow{display:grid;grid-template-columns:42px minmax(0,1fr) 60px;gap:10px;align-items:center;margin:10px 0}
+.qrow b{font:700 20px/1 "Barlow Condensed",sans-serif}
+.bars div{height:12px;border-radius:6px;margin:3px 0}
+.qrow span{font-size:13px;text-align:end;color:var(--mute)}
+</style>
+<section class="sec">
+  <div class="wrap">
+    <h2>Does it work? Tested on 2,632 games it never saw</h2>
+    <div class="two">
+      <div class="panel">
+        <h3>Calibration</h3>
+        <p class="small" style="margin:0">When the model says 70%, the home team should win about 70% of the time. Points on the dashed line are perfect.</p>
+        <svg id="calChart" role="img" aria-label="Calibration curve"></svg>
+        <div class="legend"><span><i style="background:var(--teal)"></i>Full model</span><span><i style="background:var(--grey)"></i>Score-only baseline</span></div>
+      </div>
+      <div class="panel">
+        <h3>Brier score by quarter (lower is better)</h3>
+        <p class="small" style="margin:0">Team strength helps most early, when the score says little. By the 4th quarter the score explains almost everything.</p>
+        <div id="qbars"></div>
+        <div class="legend"><span><i style="background:var(--teal)"></i>Full model</span><span><i style="background:var(--grey)"></i>Score-only baseline</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+table{width:100%;border-collapse:collapse;margin-top:14px;font-size:15px}
+th,td{text-align:start;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:600}
+td.sw{font:700 20px/1 "Barlow Condensed",sans-serif;color:var(--orange);white-space:nowrap}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mute);font-size:12px}}
+</style>
+<section class="sec">
+  <div class="wrap">
+    <h2>The biggest swings</h2>
+    <p class="small">The play in each game that moved home win probability the most.</p>
+    <table class="stack"><thead><tr><th>Date</th><th>Game</th><th>Play</th><th>Swing</th></tr></thead><tbody id="moments"></tbody></table>
+  </div>
+</section>
+
+<style>
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:16px;margin-top:16px;counter-reset:s}
+.how div{border-top:4px solid var(--orange);padding-top:10px;counter-increment:s}
+.how div::before{content:counter(s);font:800 30px/1 "Barlow Condensed",sans-serif;color:var(--orange)}
+.how h3{font-size:22px;margin:4px 0}
+.how p{margin:0;font-size:15px}
+pre{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;overflow-x:auto;font-size:14px;margin:18px 0 0}
+footer{border-top:1px solid var(--line);margin-top:40px;padding:22px 0 40px}
+</style>
+<section class="sec">
+  <div class="wrap">
+    <h2>How it works</h2>
+    <div class="how">
+      <div><h3>Data</h3><p>ESPN play-by-play for 2020-21 to 2024-25: about 3 million plays from 6,431 games, from the open sportsdataverse project.</p></div>
+      <div><h3>Game state</h3><p>For every play: the score margin, the seconds left, and which team has the ball next.</p></div>
+      <div><h3>Team strength</h3><p>An Elo rating updated after every game in order, so each game only uses information from before it.</p></div>
+      <div><h3>Model</h3><p>Logistic regression trained on 2020-23 and tested on 2023-25, compared with a score-only baseline.</p></div>
+    </div>
+    <pre id="formula"></pre>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap small">Built by Daksh Tiwari · B.Tech + M.Tech Mathematics and Computing, IIT Delhi · <a href="https://github.com/dakshtiwari-max/nba-win-probability">github.com/dakshtiwari-max/nba-win-probability</a></div>
+</footer>
+
+<script>
+{
+const D=__DATA__;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const C=D.coef;
+const pct=p=>Math.round(p*100)+'%';
+
+$('stats').innerHTML=[
+  [(D.stats.plays/1e6).toFixed(1)+'M','plays'],
+  [D.stats.games.toLocaleString(),'games'],
+  [D.stats.brier_full.toFixed(3),'Brier score (baseline '+D.stats.brier_base.toFixed(3)+')'],
+  [Math.round(D.stats.pregame_acc*100)+'%','winners picked before tip-off']
+].map(([b,s])=>`<div><b>${b}</b><span>${s}</span></div>`).join('');
+
+function wp(margin,t,poss,preP){
+  const root=Math.sqrt(t+1),pre=Math.log(preP/(1-preP)),tf=Math.min(t,2880)/2880;
+  const parts={margin:C.margin_over_root_t*margin/root,poss:C.possession_over_root_t*poss/root,strength:C.elo_logit_times_tf*pre*tf+C.elo_logit*pre,base:C.intercept};
+  const z=parts.margin+parts.poss+parts.strength+parts.base;
+  return {p:1/(1+Math.exp(-z)),parts,z};
+}
+let poss=1;
+function state(){
+  const q=+$('q').value,clock=+$('clock').value;
+  const t=q<=4?(4-q)*720+clock:Math.min(clock,300);
+  return {q,clock,t,lead:+$('lead').value,pre:+$('pre').value/100};
+}
+const fmt=s=>Math.floor(s/60)+':'+String(Math.round(s%60)).padStart(2,'0');
+function drawHold(s){
+  const svg=$('holdChart'),W=svg.clientWidth||400,H=170,L=34,R=8,T=8,B=24;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  const pts=[];
+  for(let i=0;i<=60;i++){const t=s.t*(1-i/60);pts.push([s.t-t,wp(s.lead,t,0,s.pre).p]);}
+  const x=v=>L+(W-L-R)*(s.t?v/s.t:0),y=v=>T+(H-T-B)*(1-v);
+  const line=pts.map((p,i)=>(i?'L':'M')+x(p[0]).toFixed(1)+','+y(p[1]).toFixed(1)).join('');
+  let g='';
+  for(const v of [0,.5,1])g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" style="stroke:var(--line)"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end" font-size="11" style="fill:var(--mute)">${v*100}%</text>`;
+  g+=`<text x="${L}" y="${H-6}" font-size="11" style="fill:var(--mute)">now</text><text x="${W-R}" y="${H-6}" font-size="11" text-anchor="end" style="fill:var(--mute)">final buzzer</text>`;
+  g+=`<path d="${line}" fill="none" style="stroke:var(--orange)" stroke-width="2.5"/>`;
+  svg.innerHTML=g;
+}
+function update(){
+  const s=state();
+  $('qOut').textContent=s.q<=4?'Q'+s.q:'Overtime';
+  $('clockOut').textContent=fmt(s.q<=4?s.clock:Math.min(s.clock,300));
+  $('leadOut').textContent=s.lead>0?'+'+s.lead:s.lead<0?s.lead+' (trailing)':'Tied';
+  $('preOut').textContent=pct(s.pre);
+  const r=wp(s.lead,s.t,poss,s.pre);
+  $('wp').textContent=(r.p*100).toFixed(1)+'%';
+  $('splitBar').style.width=(r.p*100)+'%';
+  $('awayPct').textContent='Away '+((1-r.p)*100).toFixed(1)+'%';
+  const f=v=>(v>=0?'+':'')+v.toFixed(2);
+  $('terms').innerHTML=[['Score margin','4.61 × lead / √(t+1)',r.parts.margin],['Possession','1.32 × ball / √(t+1)',r.parts.poss],['Team strength','Elo terms',r.parts.strength],['Intercept','',r.parts.base],['Total log-odds → probability','1 / (1 + e^(−z))',r.z]]
+    .map(([a,b,v])=>`<li><span>${a} <code>${b}</code></span><b>${f(v)}</b></li>`).join('');
+  drawHold(s);
+}
+['q','clock','lead','pre'].forEach(id=>$(id).addEventListener('input',update));
+$('poss').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;poss=+b.dataset.v;$('poss').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));update();});
+
+$('game').innerHTML=D.games.map((g,i)=>`<option value="${i}">${esc(g.date)} · ${esc(g.away)} at ${esc(g.home)}${i===0?' (biggest comeback)':''}</option>`).join('');
+let cur=0;
+function drawGame(){
+  const g=D.games[cur],svg=$('gameChart'),W=svg.clientWidth||800,H=360,L=46,R=14,T=16,B=34;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  const maxX=Math.max(48,g.pts[g.pts.length-1][0]);
+  const x=v=>L+(W-L-R)*v/maxX,y=v=>T+(H-T-B)*(1-v);
+  $('score').textContent=`${g.away} ${g.as} – ${g.hs} ${g.home}${g.ot?' (OT)':''}`;
+  let s='';
+  for(const v of [0,.25,.5,.75,1])s+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" style="stroke:var(--line)" ${v===.5?'stroke-dasharray="4 4" stroke-width="1.5"':''}/><text x="${L-8}" y="${y(v)+4}" text-anchor="end" font-size="12" style="fill:var(--mute)">${v*100}%</text>`;
+  for(const q of [12,24,36,48,53,58].filter(q=>q<=maxX))s+=`<line x1="${x(q)}" x2="${x(q)}" y1="${T}" y2="${H-B}" style="stroke:var(--line)"/><text x="${x(q)-4}" y="${H-12}" text-anchor="end" font-size="12" style="fill:var(--mute)">${q<=48?'Q'+q/12:'OT'}</text>`;
+  const d=g.pts.map((p,i)=>(i?'L':'M')+x(p[0]).toFixed(1)+','+y(p[1]).toFixed(1)).join('');
+  s+=`<path d="${d}" fill="none" style="stroke:var(--orange)" stroke-width="2.2" stroke-linejoin="round"/>`;
+  const k=g.pts.reduce((a,p)=>Math.abs(p[0]-g.key.x)<Math.abs(a[0]-g.key.x)?p:a);
+  s+=`<circle cx="${x(k[0])}" cy="${y(k[1])}" r="6" style="fill:var(--teal);stroke:var(--bg)" stroke-width="2"/>`;
+  s+=`<text x="${L+4}" y="${T+14}" font-size="13" font-weight="600" style="fill:var(--ink)">${esc(g.home)} win chance</text>`;
+  s+=`<line id="hov" x1="0" x2="0" y1="${T}" y2="${H-B}" style="stroke:var(--ink)" opacity="0"/><circle id="hovDot" r="4" style="fill:var(--ink)" opacity="0"/>`;
+  svg.innerHTML=s;
+  $('tip').innerHTML=`<b>Key play:</b> ${esc(g.key.text)} — moved ${esc(g.home)}'s win chance by ${Math.round(g.key.swing*100)} points.`;
+  svg.onpointermove=e=>{
+    const r=svg.getBoundingClientRect(),vx=(e.clientX-r.left)*W/r.width;
+    const m=(vx-L)/(W-L-R)*maxX;
+    const p=g.pts.reduce((a,b)=>Math.abs(b[0]-m)<Math.abs(a[0]-m)?b:a);
+    const h=$('hov'),dot=$('hovDot');
+    h.setAttribute('x1',x(p[0]));h.setAttribute('x2',x(p[0]));h.setAttribute('opacity',.35);
+    dot.setAttribute('cx',x(p[0]));dot.setAttribute('cy',y(p[1]));dot.setAttribute('opacity',1);
+    const lead=p[2]>0?`${g.home} up ${p[2]}`:p[2]<0?`${g.away} up ${-p[2]}`:'tied';
+    $('tip').textContent=`Minute ${p[0].toFixed(1)}: ${g.home} win chance ${(p[1]*100).toFixed(1)}% (${lead})`;
+  };
+  svg.onpointerleave=()=>{$('tip').innerHTML=`<b>Key play:</b> ${esc(g.key.text)} — moved ${esc(g.home)}'s win chance by ${Math.round(g.key.swing*100)} points.`;$('hov').setAttribute('opacity',0);$('hovDot').setAttribute('opacity',0);};
+}
+$('game').addEventListener('change',e=>{cur=+e.target.value;drawGame();});
+
+function drawCal(){
+  const svg=$('calChart'),W=svg.clientWidth||400,H=320,L=40,R=10,T=10,B=34;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  const x=v=>L+(W-L-R)*v,y=v=>T+(H-T-B)*(1-v);
+  let s='';
+  for(const v of [0,.25,.5,.75,1])s+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" style="stroke:var(--line)"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end" font-size="11" style="fill:var(--mute)">${v*100}%</text><text x="${x(v)}" y="${H-16}" text-anchor="middle" font-size="11" style="fill:var(--mute)">${v*100}%</text>`;
+  s+=`<text x="${(L+W-R)/2}" y="${H-2}" text-anchor="middle" font-size="11" style="fill:var(--mute)">Predicted home win chance</text>`;
+  s+=`<line x1="${x(0)}" y1="${y(0)}" x2="${x(1)}" y2="${y(1)}" style="stroke:var(--ink)" stroke-dasharray="4 4"/>`;
+  for(const [k,col] of [['base','--grey'],['full','--teal']]){
+    const pts=D.calib[k];
+    s+=`<path d="${pts.map((p,i)=>(i?'L':'M')+x(p[0]).toFixed(1)+','+y(p[1]).toFixed(1)).join('')}" fill="none" style="stroke:var(${col})" stroke-width="2.5"/>`;
+    s+=pts.map(p=>`<circle cx="${x(p[0])}" cy="${y(p[1])}" r="3.5" style="fill:var(${col})"/>`).join('');
+  }
+  svg.innerHTML=s;
+}
+const qmax=Math.max(...D.quarters.map(q=>q.base));
+$('qbars').innerHTML=D.quarters.map(q=>`<div class="qrow"><b>${q.q}</b><div class="bars"><div style="width:${q.full/qmax*100}%;background:var(--teal)"></div><div style="width:${q.base/qmax*100}%;background:var(--grey)"></div></div><span>${q.full.toFixed(3)}<br>${q.base.toFixed(3)}</span></div>`).join('');
+
+$('moments').innerHTML=D.games.slice().sort((a,b)=>b.key.swing-a.key.swing).map(g=>`<tr><td data-l="Date">${esc(g.date)}</td><td data-l="Game">${esc(g.away)} at ${esc(g.home)}${g.ot?' (OT)':''}</td><td data-l="Play">${esc(g.key.text)}</td><td data-l="Swing" class="sw">${Math.round(g.key.swing*100)} pts</td></tr>`).join('');
+
+$('formula').textContent=`z = ${C.intercept.toFixed(3)}
+  + ${C.margin_over_root_t.toFixed(3)} × margin / √(seconds left + 1)
+  + ${C.possession_over_root_t.toFixed(3)} × possession / √(seconds left + 1)
+  + ${C.elo_logit_times_tf.toFixed(3)} × Elo log-odds × (fraction of game left)
+  + ${C.elo_logit.toFixed(3)} × Elo log-odds
+
+home win probability = 1 / (1 + e^(−z))`;
+
+update();drawGame();drawCal();
+const ro=new ResizeObserver(()=>{drawHold(state());drawGame();drawCal();});
+ro.observe(document.body);
+}
+</script>
+</body>
+</html>

@@ -4,6 +4,8 @@ A model that gives the home team's chance of winning at **any moment of an NBA g
 
 It is trained on 3 seasons and tested on 2 seasons it has never seen.
 
+**Live demo:** [dakshtiwari-max.github.io/nba-win-probability](https://dakshtiwari-max.github.io/nba-win-probability/): try the win probability calculator and explore real games.
+
 ## Results (test set: 2023-24 and 2024-25, 2,632 games, 1.23 million plays)
 
 | Model | Brier score (lower is better) | Log loss |
@@ -75,5 +77,6 @@ python plot_game.py BOS NY 2024-10-22
 - `features.py`: game state, Elo ratings and model features
 - `train.py`: trains, evaluates and saves results
 - `plot_game.py`: win probability chart for any game
+- `build_site.py` + `site_template.html`: export model data and build the live demo in `docs/index.html`
 - `results/`: metrics, coefficients, top moments
 - `figures/`: calibration curve and comeback chart
